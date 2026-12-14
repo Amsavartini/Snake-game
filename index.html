@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snake Arena</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--text:#14181c;--mute:#5d6873;--line:#dde2e7;--accent:#16a34a;--food:#e11d48;--gold:#d99a00;--board:#eaf3ec;--grid:#dbe8de;--wall:#51606b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1214;--card:#171d21;--text:#eef2f5;--mute:#93a0ab;--line:#2a343b;--accent:#34d399;--food:#fb7185;--gold:#fbbf24;--board:#0f1a16;--grid:#16241d;--wall:#6b7b87;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}
+.app{display:grid;grid-template-columns:minmax(0,480px) 270px;gap:18px;align-items:start;max-width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:700}
+.hud small{display:block;color:var(--mute);font-weight:500;font-size:12px;text-align:right}
+h1{font-size:20px;letter-spacing:-.5px}h1 i{color:var(--accent);font-style:normal}
+.opts{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+select,.ic{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:6px 8px;font:inherit;font-size:14px;cursor:pointer}
+.fx{min-height:20px;font-size:13px;color:var(--accent);font-weight:600;margin-bottom:6px}
+.stage{position:relative}
+canvas{width:100%;aspect-ratio:1;display:block;border-radius:12px;background:var(--board);touch-action:none}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.6);border-radius:12px;display:grid;place-items:center;text-align:center;color:#fff;padding:16px}
+.ov[hidden]{display:none}
+.ov h2{font-size:26px;margin-bottom:6px}.ov p{opacity:.88;margin-bottom:12px;font-size:14px}
+.btn{background:var(--accent);color:#04130b;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.6}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nm{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
+.nm input{border-radius:8px;border:0;padding:9px 10px;width:130px;color:#111;font:inherit}
+.pad{display:none;grid-template-columns:repeat(3,56px);gap:6px;justify-content:center;margin-top:10px}
+.pad button{height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:20px}
+.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+h3{font-size:16px;margin-bottom:8px}
+.tabs{display:flex;gap:4px;margin-bottom:8px}
+.tabs button{flex:1;border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:5px;font:inherit;font-size:13px;cursor:pointer;text-transform:capitalize}
+.tabs button.on{background:var(--accent);color:#04130b;border-color:var(--accent);font-weight:700}
+ol{list-style:none;padding:0}
+li{display:flex;justify-content:space-between;padding:7px 4px;border-top:1px solid var(--line);font-size:14px;gap:8px}
+li:first-child{border:0}li b{color:var(--accent)}li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status,.tip{font-size:12px;color:var(--mute);margin-top:8px}
+.legend{font-size:12px;color:var(--mute);margin-top:12px;line-height:1.7}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:30px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+.toast.show{opacity:1}
+@media (max-width:780px){.app{grid-template-columns:minmax(0,480px)}.pad{display:grid}.tip{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+ <section class="card">
+  <div class="hud"><h1>Snake <i>Arena</i></h1><div>Score <span id="sc">0</span><small>Best <span id="bs">0</span></small></div></div>
+  <div class="opts">
+   <select id="mode" aria-label="Game mode"><option value="classic">Classic: walls hurt</option><option value="wrap">Wrap: portals</option><option value="maze">Maze: obstacles</option></select>
+   <select id="diff" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+   <button class="ic" id="snd" aria-label="Toggle sound">🔊</button>
+  </div>
+  <div class="fx" id="fx" aria-live="polite"></div>
+  <div class="stage">
+   <canvas id="c" aria-label="Snake game board"></canvas>
+   <div class="ov" id="ov"><div>
+    <h2 id="oh">Ready?</h2><p id="op">Eat food, chain combos and grab power-ups. Space to start.</p>
+    <div class="nm" id="nm" hidden><input id="name" maxlength="12" placeholder="Your name" aria-label="Your name"><button class="btn" id="sub">Submit</button></div>
+    <button class="btn" id="go">Play</button>
+   </div></div>
+  </div>
+  <div class="pad"><button class="u" data-d="u" aria-label="Up">▲</button><button class="l" data-d="l" aria-label="Left">◀</button><button class="d" data-d="d" aria-label="Down">▼</button><button class="r" data-d="r" aria-label="Right">▶</button></div>
+  <p class="tip">Arrows or WASD to steer. Space pauses. M mutes.</p>
+ </section>
+ <aside class="card">
+  <h3>🏆 Global top 10</h3>
+  <div class="tabs" id="tabs"><button data-m="classic" class="on">classic</button><button data-m="wrap">wrap</button><button data-m="maze">maze</button></div>
+  <ol id="lb"><li>Loading…</li></ol>
+  <p class="status" id="st"></p>
+  <div class="legend"><b>Power-ups</b> (vanish after 9s)<br>🟦 S Shield: survive one crash<br>🟪 T Slow-mo: 6s<br>🟧 2 Double points: 8s<br>🟡 Gold food = 3x. Eat within 3s of the last bite to build a combo (up to ×5).</div>
+ </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id),N=20,C=24,cv=$('c'),g=cv.getContext('2d');cv.width=cv.height=N*C;
+const DIRS={u:{x:0,y:-1},d:{x:0,y:1},l:{x:-1,y:0},r:{x:1,y:0}},BASE={easy:150,normal:125,hard:100};
+const PW=[{k:'shield',c:'#38bdf8',l:'S',t:'Shield on'},{k:'slow',c:'#a78bfa',l:'T',t:'Slow-mo'},{k:'dbl',c:'#f59e0b',l:'2',t:'Double points'}];
+const ACH=[[100,'🏅 Rookie: 100 points'],[500,'🥈 Hunter: 500 points'],[1500,'🥇 Legend: 1500 points']];
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{}};
+let snake,dir,inq,food,pw,walls=new Set(),score=0,eaten=0,combo=0,lastEat=0,state='idle',timer,token=null,submitted=false,shake=0,parts=[],fx={shield:false,slow:0,dbl:0},lbMode='classic',muted=ls('snake-mute')==='1',best=+ls('snake-best2')||0,doneAch=new Set(JSON.parse(ls('snake-ach')||'[]')),lastFx='';
+$('bs').textContent=best;$('snd').textContent=muted?'🔇':'🔊';$('name').value=ls('snake-name')||'';
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.k);toast.k=setTimeout(()=>t.classList.remove('show'),2000)}
+let ac;function beep(f,d=.08,type='square',v=.04){if(muted)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),n=ac.createGain();o.type=type;o.frequency.value=f;n.gain.value=v;o.connect(n);n.connect(ac.destination);o.start();n.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.stop(ac.currentTime+d)}catch{}}
+
+/* ---------- game logic ---------- */
+const key=(x,y)=>x+','+y;
+const free=(x,y)=>!snake.some(s=>s.x===x&&s.y===y)&&!walls.has(key(x,y))&&!(food&&food.x===x&&food.y===y)&&!(pw&&pw.x===x&&pw.y===y);
+function rf(){let x,y;do{x=Math.random()*N|0;y=Math.random()*N|0}while(!free(x,y));return{x,y}}
+function spawnFood(){food={...rf(),gold:eaten>0&&eaten%5===4}}
+function spawnPw(){pw={...rf(),...PW[Math.random()*3|0],exp:performance.now()+9000}}
+function start(){const m=$('mode').value;
+ snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];dir=DIRS.r;inq=[];walls=new Set();food=pw=null;
+ if(m==='maze')for(let i=0;i<14;i++){const p=rf();if(Math.abs(p.y-10)>0)walls.add(key(p.x,p.y))}
+ score=eaten=combo=lastEat=0;fx={shield:false,slow:0,dbl:0};submitted=false;parts=[];token=null;
+ spawnFood();$('ov').hidden=true;$('nm').hidden=true;state='run';hud();beep(440,.1);
+ fetch('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m})}).then(r=>r.json()).then(d=>token=d.token).catch(()=>{});
+ schedule()}
+function speed(){let s=Math.max(55,BASE[$('diff').value]-eaten*3);if(performance.now()<fx.slow)s*=1.6;return s}
+function schedule(){clearTimeout(timer);timer=setTimeout(tick,speed())}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=Math.random()*6.283,v=1+Math.random()*3;parts.push({x:x*C+C/2,y:y*C+C/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,c:col})}}
+function tick(){if(state!=='run')return;const now=performance.now();
+ if(inq.length)dir=inq.shift();
+ if(combo&&now-lastEat>3000)combo=0;
+ if(pw&&now>pw.exp)pw=null;
+ let h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+ if($('mode').value==='wrap'){h.x=(h.x+N)%N;h.y=(h.y+N)%N}
+ const hit=h.x<0||h.y<0||h.x>=N||h.y>=N||walls.has(key(h.x,h.y))||snake.slice(0,-1).some(s=>s.x===h.x&&s.y===h.y);
+ if(hit){if(fx.shield){fx.shield=false;shake=10;burst(snake[0].x,snake[0].y,'#38bdf8',16);beep(200,.15,'sawtooth');toast('Shield absorbed the hit!');hud();schedule();return}return over()}
+ snake.unshift(h);
+ if(h.x===food.x&&h.y===food.y){combo=now-lastEat<3000?Math.min(5,combo+1):1;lastEat=now;
+  score+=(food.gold?30:10)*combo*(now<fx.dbl?2:1);eaten++;burst(h.x,h.y,food.gold?'#fbbf24':'#fb7185',14);beep(food.gold?880:520+combo*60);
+  spawnFood();if(!pw&&Math.random()<.2)spawnPw();
+  ACH.forEach(([n,t])=>{if(score>=n&&!doneAch.has(n)){doneAch.add(n);ls('snake-ach',JSON.stringify([...doneAch]));toast(t)}})
+ }else snake.pop();
+ if(pw&&h.x===pw.x&&h.y===pw.y){if(pw.k==='shield')fx.shield=true;if(pw.k==='slow')fx.slow=now+6000;if(pw.k==='dbl')fx.dbl=now+8000;toast(pw.t+'!');burst(h.x,h.y,pw.c,18);beep(700,.15,'triangle');pw=null}
+ hud();schedule()}
+function hud(){const now=performance.now();$('sc').textContent=score;
+ const t=[fx.shield?'🛡 Shield':'',now<fx.slow?'⏱ Slow-mo':'',now<fx.dbl?'×2 Double':'',combo>1?'🔥 Combo ×'+combo:''].filter(Boolean).join('  ·  ');
+ if(t!==lastFx){$('fx').textContent=t;lastFx=t}}
+function over(){state='over';clearTimeout(timer);shake=16;beep(150,.4,'sawtooth',.06);
+ if(score>best){best=score;$('bs').textContent=best;ls('snake-best2',best)}
+ $('oh').textContent='Game over';$('op').textContent='You scored '+score+'.'+(score?' Add your name to the '+$('mode').value+' leaderboard:':'');
+ $('nm').hidden=!score;$('sub').disabled=false;$('go').textContent='Play again';$('ov').hidden=false}
+function pause(){if(state==='run'){state='pause';clearTimeout(timer);$('oh').textContent='Paused';$('op').textContent='Press Space to resume.';$('nm').hidden=true;$('go').textContent='Resume';$('ov').hidden=false}
+ else if(state==='pause'){state='run';$('ov').hidden=true;schedule()}}
+function turn(k){const d=DIRS[k];if(!d||state!=='run')return;const last=inq.length?inq[inq.length-1]:dir;if((d.x===-last.x&&d.y===-last.y)||(d.x===last.x&&d.y===last.y))return;if(inq.length<2)inq.push(d)}
+
+/* ---------- rendering ---------- */
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function draw(){
+ g.save();if(shake>.3){g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.88}else shake=0;
+ g.clearRect(-20,-20,cv.width+40,cv.height+40);g.fillStyle=css('--grid');
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++)if((i+j)%2)g.fillRect(i*C,j*C,C,C);
+ const m=$('mode').value;g.lineWidth=4;g.strokeStyle=m==='wrap'?css('--accent'):css('--food');g.setLineDash(m==='wrap'?[8,8]:[]);g.globalAlpha=.5;g.strokeRect(2,2,cv.width-4,cv.height-4);g.globalAlpha=1;g.setLineDash([]);
+ g.fillStyle=css('--wall');walls.forEach(k=>{const[x,y]=k.split(',').map(Number);rr(x*C+1,y*C+1,C-2,C-2,4)});
+ if(food){g.fillStyle=food.gold?css('--gold'):css('--food');g.beginPath();g.arc(food.x*C+C/2,food.y*C+C/2,C*(food.gold?.42:.34)+Math.sin(performance.now()/150)*1.5,0,6.283);g.fill()}
+ if(pw){g.fillStyle=pw.c;rr(pw.x*C+3,pw.y*C+3,C-6,C-6,6);g.fillStyle='#fff';g.font='bold 13px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(pw.l,pw.x*C+C/2,pw.y*C+C/2+1)}
+ if(snake){snake.forEach((s,i)=>{g.globalAlpha=1-i/(snake.length+8)*.55;g.fillStyle=fx.shield?'#38bdf8':css('--accent');rr(s.x*C+1,s.y*C+1,C-2,C-2,i?6:9)});g.globalAlpha=1;
+  const h=snake[0];g.fillStyle='#04130b';[-5,5].forEach(a=>{g.beginPath();g.arc(h.x*C+C/2+(dir.y?a:dir.x*5),h.y*C+C/2+(dir.y?dir.y*5:a),2.4,0,6.283);g.fill()})}
+ parts=parts.filter(p=>p.l>0);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.l-=.035;g.globalAlpha=Math.max(0,p.l);g.fillStyle=p.c;g.fillRect(p.x-2,p.y-2,4,4)});g.globalAlpha=1;
+ g.restore();requestAnimationFrame(draw)}
+
+/* ---------- input ---------- */
+$('go').onclick=()=>state==='pause'?pause():start();
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)){if(e.key==='Enter'&&e.target.id==='name')$('sub').click();return}
+ const m={ArrowUp:'u',w:'u',W:'u',ArrowDown:'d',s:'d',S:'d',ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r'}[e.key];
+ if(m){e.preventDefault();turn(m)}
+ if(e.key==='m'||e.key==='M')$('snd').click();
+ if(e.code==='Space'){e.preventDefault();state==='idle'||state==='over'?start():pause()}});
+document.querySelectorAll('.pad button').forEach(b=>b.onclick=()=>turn(b.dataset.d));
+$('snd').onclick=()=>{muted=!muted;ls('snake-mute',muted?'1':'0');$('snd').textContent=muted?'🔇':'🔊'};
+$('mode').onchange=()=>{if(state==='run')pause();lbMode=$('mode').value;tab();state==='idle'||state==='over'||(state='idle',$('oh').textContent='Ready?',$('op').textContent='Mode changed. Press Play.',$('go').textContent='Play',$('ov').hidden=false)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='run')pause()});
+let t0;cv.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
+cv.addEventListener('touchend',e=>{if(!t0)return;const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'))});
+
+/* ---------- backend ---------- */
+function show(list){const ol=$('lb');ol.innerHTML='';if(!list.length){ol.innerHTML='<li>No scores yet. Be the first!</li>';return}
+ list.forEach((s,i)=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('b');a.textContent=(i+1)+'. '+s.name;b.textContent=s.score;li.append(a,b);ol.append(li)})}
+async function load(){try{const r=await fetch('/api/scores?mode='+lbMode);if(!r.ok)throw 0;show(await r.json());
+ const s=await(await fetch('/api/stats')).json();$('st').textContent='🎮 '+s.games+' games played worldwide'}
+ catch{$('lb').innerHTML='<li>Leaderboard offline</li>';$('st').textContent='Start the server with: node server.js'}}
+function tab(){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===lbMode));load()}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{lbMode=b.dataset.m;tab()});
+$('sub').onclick=async()=>{if(submitted)return;$('sub').disabled=true;ls('snake-name',$('name').value);
+ try{const r=await fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('name').value,score,mode:$('mode').value,token})});
+  const d=await r.json();if(!r.ok)throw d.error||0;lbMode=$('mode').value;show(d);tab();submitted=true;$('nm').hidden=true;$('op').textContent='Score saved. Nice run!'}
+ catch(e){$('op').textContent=typeof e==='string'?e:'Could not save. Is the server running?';$('sub').disabled=false}};
+
+snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];dir=DIRS.r;inq=[];spawnFood();requestAnimationFrame(draw);load();
+</script>
+</body>
+</html>
